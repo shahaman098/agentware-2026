@@ -269,5 +269,24 @@ class KillSwitchCliTests(unittest.TestCase):
                 self.assertIsNone(store.get_snapshot("admissions-portal"))
 
 
+class BriefTests(unittest.TestCase):
+    def test_brief_reports_change_and_unverified_sources(self) -> None:
+        from agentware.brief import render_brief
+        with tempfile.TemporaryDirectory() as tmp:
+            services = Path(tmp) / "services"
+            shutil.copytree(SERVICES, services)
+            with closing(AuditStore(Path(tmp) / "a.db")) as store:
+                runner = AuditRunner(CATALOG, services, store)
+                runner.run("b")
+                shutil.copyfile(FIXTURES / "scenarios" / "admissions-revised.html",
+                                services / "admissions-portal.html")
+                (services / "it-status.html").unlink()
+                brief = render_brief(runner.run("m"))
+        self.assertIn("**admissions-portal**: opening moved", brief)
+        self.assertIn("2026-01-20", brief.replace("20 Jan 2026", "2026-01-20"))
+        self.assertIn("**it-status**: source unreachable", brief)
+        self.assertIn("Queued for review; not applied", brief)
+
+
 if __name__ == "__main__":
     unittest.main()

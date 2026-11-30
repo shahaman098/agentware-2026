@@ -14,8 +14,17 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from agentware.brief import render_brief
 from agentware.runner import AuditRunner
 from agentware.store import AuditStore
+
+
+def _as_of(value: str | None):
+    if not value:
+        return None
+    from datetime import datetime, timezone
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def main() -> int:
@@ -51,6 +60,10 @@ def main() -> int:
     )
     parser.add_argument("--pace", type=float, default=0.0,
                         help="Seconds to pause after each source (makes the live run watchable)")
+    parser.add_argument("--brief-out", type=Path, default=ROOT / "data" / "brief.md",
+                        help="Write the student-facing brief (Markdown) here")
+    parser.add_argument("--as-of", default=None,
+                        help="ISO date the brief counts days from (default: run finish time)")
     parser.add_argument("--quiet", action="store_true", help="Hide live progress on stderr")
     args = parser.parse_args()
 
@@ -102,6 +115,11 @@ def main() -> int:
         trace = runner.run(args.run_id)
     finally:
         store.close()
+
+    args.brief_out.parent.mkdir(parents=True, exist_ok=True)
+    args.brief_out.write_text(render_brief(trace, now=_as_of(args.as_of)), encoding="utf-8")
+    if not args.quiet:
+        print(f"brief written: {args.brief_out}", file=sys.stderr, flush=True)
 
     if args.trace_out:
         args.trace_out.parent.mkdir(parents=True, exist_ok=True)

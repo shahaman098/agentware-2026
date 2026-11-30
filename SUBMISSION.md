@@ -29,6 +29,14 @@ changes recorded in the trace:
 python3 -m json.tool "$demo/mixed.json"
 ```
 
+The mixed run also writes the student brief. To read it as of the start of term:
+
+```bash
+python3 scripts/run_audit.py --services "$demo/services" --db "$demo/audit.db" \
+  --run-id demo-brief --brief-out "$demo/brief.md" --as-of 2026-01-06
+cat "$demo/brief.md"
+```
+
 ## Tests (all five acceptance cases)
 
 ```bash

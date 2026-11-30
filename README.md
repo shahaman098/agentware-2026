@@ -42,6 +42,14 @@ It reports `incomplete` when a source was baselined, unavailable, rejected, skip
 or listed more than once, or when the catalog is empty. Verified changes still
 enter the review queue during an incomplete run.
 
+## The student brief
+
+Every run ends with a filed result, not just a diff. The agent writes
+`data/brief.md` (`--brief-out` to move it). It lists what changed and when the
+change takes effect, every tracked date soonest first, and which sources could
+not be verified with the next step for each. Use `--as-of 2026-01-06` to count
+days from a chosen date when you demo the bundled fixtures.
+
 ## Live run and kill switch
 
 ```bash
