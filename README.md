@@ -32,6 +32,7 @@ and Study track (five acceptance cases in the project brief).
 cd agentware-2026
 python3 -m unittest discover -s tests -v
 python3 scripts/run_audit.py --trace-out data/last-trace.json
+./scripts/demo.sh        # the full unattended demo in about 10 seconds
 ```
 
 The first run records baselines for all ten sources. A second run on unchanged
