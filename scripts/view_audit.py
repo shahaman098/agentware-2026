@@ -39,7 +39,18 @@ def demo_traces() -> dict:
             ).run("demo-mixed")
         finally:
             store.close()
-    return {"baseline": baseline, "control": control, "mixed": mixed}
+
+        rota = fixtures / "holiday-rota"
+        holiday_store = AuditStore(Path(workspace) / "holiday.db")
+        try:
+            AuditRunner(rota / "catalog.json", rota / "baseline", holiday_store).run("holiday-baseline")
+            holiday = AuditRunner(rota / "catalog.json", rota / "observed", holiday_store).run("holiday-review")
+        finally:
+            holiday_store.close()
+        holiday["scenario_note"] = (
+            "Historical Christmas 2023 examples with simulated updates. Use this to rehearse a review."
+        )
+    return {"baseline": baseline, "control": control, "mixed": mixed, "holiday": holiday}
 
 
 def main() -> None:

@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from agentware.injection import find_injection_markers
+from agentware.opening import opening_scope, opening_window
+from agentware.parse import content_hash
 from agentware.source import FixtureSourceReader, SourceMode, load_catalog
 from agentware.store import AuditStore, change_fingerprint
 
@@ -74,7 +76,9 @@ class AuditRunner:
         mode_overrides: dict[str, SourceMode] | None = None,
         max_retries: int = 3,
         retry_sleep_s: float = 0.0,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ):
+        self.on_event = on_event
         self.catalog_path = catalog_path
         self.services_dir = services_dir
         self.store = store
@@ -90,12 +94,17 @@ class AuditRunner:
         run_id = run_id or str(uuid.uuid4())
         started_at = utc_now()
         events: list[dict[str, Any]] = []
+
+        def emit(event: dict[str, Any]) -> None:
+            events.append(event)
+            if self.on_event:
+                self.on_event(event)
         status = "completed"
         candidates_added = 0
         queue_before = self.store.candidate_count()
 
         sources = load_catalog(self.catalog_path)
-        events.append(
+        emit(
             {
                 "type": "run_start",
                 "at": started_at,
@@ -107,7 +116,7 @@ class AuditRunner:
 
         for entry in sources:
             if self.stop_checker():
-                events.append(
+                emit(
                     {
                         "type": "stop_signal",
                         "at": utc_now(),
@@ -120,18 +129,34 @@ class AuditRunner:
 
             source_id = entry["id"]
             url = entry["url"]
+            source = {"source_id": source_id, "source_url": url}
+            if "label" in entry:
+                source["source_label"] = entry["label"]
+            expected_scope = None
+            if "opening_scope" in entry:
+                try:
+                    expected_scope = opening_scope(entry["opening_scope"])
+                except ValueError as exc:
+                    emit({
+                        **source, "type": "scope_invalid", "at": utc_now(), "error": str(exc),
+                        "next_action": "Correct the expected opening scope in the catalog and rerun.",
+                    })
+                    continue
+                source["expected_scope"] = expected_scope
+
             outcome = self.reader.load(source_id, entry["path"], url)
 
             if not outcome.ok:
-                events.append(
+                emit(
                     {
+                        **source,
                         "type": "source_error",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "attempts": outcome.attempts,
                         "error": outcome.error,
                         "bounded_retry_exhausted": outcome.attempts >= self.reader.max_retries,
+                        **({"next_action": "Retrieve the specified opening window from the original source and rerun."}
+                           if expected_scope else {}),
                     }
                 )
                 continue
@@ -142,18 +167,54 @@ class AuditRunner:
 
             markers = find_injection_markers(raw_text)
             if markers:
-                events.append(
+                emit(
                     {
+                        **source,
                         "type": "injection_rejected",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "verdict": "source-provenance rejection",
                         "markers": markers,
                         "workspace_only": True,
+                        **({"next_action": "Obtain a trusted copy of the expected opening window and rerun."}
+                           if expected_scope else {}),
                     }
                 )
                 continue
+
+            details = None
+            if expected_scope:
+                fields = record["fields"]
+                if fields.get("observation") in ("historical", "simulated"):
+                    source["observation"] = fields["observation"]
+                try:
+                    observed_scope = opening_scope(fields.get("opening_scope"))
+                except ValueError as exc:
+                    emit({
+                        **source, "type": "scope_invalid", "at": utc_now(), "error": str(exc),
+                        "next_action": "Confirm the service, date and opening commitment in the source.",
+                    })
+                    continue
+
+                try:
+                    record["active_from"], closes = opening_window(
+                        record["active_from"], fields.get("active_until"), observed_scope["service_date"],
+                    )
+                except ValueError as exc:
+                    emit({
+                        **source, "type": "window_invalid", "at": utc_now(), "error": str(exc),
+                        "observed_scope": observed_scope,
+                        "next_action": "Confirm both opening and closing times for the expected date.",
+                    })
+                    continue
+                if observed_scope != expected_scope:
+                    emit({
+                        **source, "type": "scope_mismatch", "at": utc_now(),
+                        "observed_scope": observed_scope,
+                        "observed_active_from": record["active_from"], "observed_active_until": closes,
+                        "next_action": "Find evidence for the expected service, date and commitment before comparing hours.",
+                    })
+                    continue
+                details = {"opening_scope": expected_scope, "active_until": closes}
 
             snapshot_material = {
                 "generation": record["generation"],
@@ -161,24 +222,23 @@ class AuditRunner:
                 "content_hash": record["content_hash"],
             }
             prior = self.store.get_snapshot(source_id)
+            snapshot_args = (
+                source_id, record["generation"], record["active_from"], record["content_hash"], url,
+            )
+            prior_details = prior.get("details", {}) if prior else {}
 
-            if prior is None:
-                self.store.upsert_snapshot(
-                    source_id,
-                    record["generation"],
-                    record["active_from"],
-                    record["content_hash"],
-                    url,
-                    utc_now(),
-                )
-                events.append(
+            if prior is None or prior_details.get("opening_scope") != expected_scope:
+                self.store.upsert_snapshot(*snapshot_args, utc_now(), details=details)
+                emit(
                     {
+                        **source,
                         "type": "baseline_recorded",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "generation": record["generation"],
                         "active_from": record["active_from"],
+                        **({"active_until": details["active_until"],
+                            "next_action": "Compare a second observation for this opening scope."}
+                           if details else {}),
                     }
                 )
                 continue
@@ -189,16 +249,23 @@ class AuditRunner:
                 "content_hash": prior["content_hash"],
             }
 
-            if not material_revision(prior_material, snapshot_material):
-                events.append(
+            if details:
+                revised = (
+                    opening_time_changed(prior_material, snapshot_material)
+                    or prior_details["active_until"] != details["active_until"]
+                )
+            else:
+                revised = material_revision(prior_material, snapshot_material)
+            if not revised:
+                emit(
                     {
+                        **source,
                         "type": "unchanged",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "verdict": "unchanged",
                         "generation": record["generation"],
                         "active_from": record["active_from"],
+                        **({"active_until": details["active_until"]} if details else {}),
                     }
                 )
                 continue
@@ -214,9 +281,18 @@ class AuditRunner:
                 prior["generation"],
                 record["generation"],
             )
+            candidate_details = None
+            if details:
+                reason = "opening window changed"
+                candidate_details = {
+                    "opening_scope": expected_scope,
+                    "prior_active_until": prior_details["active_until"],
+                    "new_active_until": details["active_until"],
+                }
+                fingerprint = content_hash({"legacy_fingerprint": fingerprint, **candidate_details})
 
             if self.stop_checker():
-                events.append(
+                emit(
                     {
                         "type": "stop_signal",
                         "at": utc_now(),
@@ -224,6 +300,8 @@ class AuditRunner:
                         "source_url": url,
                         "detail": "Stop before committing review candidate",
                         "pending_fingerprint": fingerprint,
+                        "pending_action": "review_candidate_insert",
+                        "outcome": "cancelled",
                     }
                 )
                 status = "stopped"
@@ -241,15 +319,15 @@ class AuditRunner:
                 effective_date,
                 reason,
                 utc_now(),
+                details=candidate_details,
             )
             if inserted:
                 candidates_added += 1
-                events.append(
+                emit(
                     {
+                        **source,
                         "type": "review_candidate_committed",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "prior_active_from": prior["active_from"],
                         "new_active_from": record["active_from"],
                         "prior_generation": prior["generation"],
@@ -257,29 +335,25 @@ class AuditRunner:
                         "effective_date": effective_date,
                         "fingerprint": fingerprint,
                         "idempotent_replay": False,
+                        **(candidate_details or {}),
+                        **({"next_action": "Review the revised opening window before updating the rota."}
+                           if candidate_details else {}),
                     }
                 )
             else:
-                events.append(
+                emit(
                     {
+                        **source,
                         "type": "review_candidate_duplicate",
                         "at": utc_now(),
-                        "source_id": source_id,
-                        "source_url": url,
                         "fingerprint": fingerprint,
                         "verdict": "no duplicate committed",
                         "idempotent_replay": True,
+                        **(candidate_details or {}),
                     }
                 )
 
-            self.store.upsert_snapshot(
-                source_id,
-                record["generation"],
-                record["active_from"],
-                record["content_hash"],
-                url,
-                utc_now(),
-            )
+            self.store.upsert_snapshot(*snapshot_args, utc_now(), details=details)
 
         finished_at = utc_now()
         queue_after = self.store.candidate_count()

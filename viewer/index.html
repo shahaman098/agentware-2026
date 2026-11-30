@@ -40,6 +40,7 @@
     </div>
     <p id="notice" role="alert" hidden></p>
     <div id="audit" hidden>
+      <p id="scenario-note" class="scenario-note" hidden></p>
       <section class="coverage" aria-labelledby="coverage-title">
         <div class="coverage-message">
           <span class="coverage-icon" id="coverage-icon" aria-hidden="true"></span>
@@ -53,6 +54,10 @@
           <div><dt>Changed</dt><dd id="changed"></dd></div>
           <div><dt>In review</dt><dd id="queue-count"></dd></div>
         </dl>
+      </section>
+      <section class="panel handoff" id="handoff" aria-labelledby="handoff-title" hidden>
+        <h2 id="handoff-title">Steward handoff</h2>
+        <ul id="handoff-items"></ul>
       </section>
       <div class="workspace">
         <section class="panel sources" aria-labelledby="sources-title">
@@ -68,7 +73,7 @@
           </div>
           <table aria-label="Source activity">
             <thead>
-              <tr><th scope="col">Source</th><th scope="col">Outcome</th><th scope="col">Opening time</th></tr>
+              <tr><th scope="col">Source</th><th scope="col">Outcome</th><th id="opening-column" scope="col">Opening time</th></tr>
             </thead>
             <tbody id="source-rows"></tbody>
           </table>

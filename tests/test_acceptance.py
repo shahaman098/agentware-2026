@@ -248,5 +248,26 @@ class AcceptanceTests(unittest.TestCase):
             )
 
 
+class KillSwitchCliTests(unittest.TestCase):
+    def test_stop_file_halts_run_before_any_write(self) -> None:
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            stop = Path(tmp) / "STOP"
+            stop.write_text("halt", encoding="utf-8")
+            db = Path(tmp) / "audit.db"
+            out = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "run_audit.py"), "--db", str(db),
+                 "--stop-file", str(stop), "--trace-out", str(Path(tmp) / "t.json")],
+                capture_output=True, text=True, check=True,
+            )
+            trace = json.loads((Path(tmp) / "t.json").read_text(encoding="utf-8"))
+            self.assertEqual(trace["status"], "stopped")
+            self.assertEqual([e["type"] for e in trace["events"]], ["run_start", "stop_signal"])
+            self.assertIn("KILL SWITCH", out.stderr)
+            with closing(AuditStore(db)) as store:
+                self.assertEqual(store.candidate_count(), 0)
+                self.assertIsNone(store.get_snapshot("admissions-portal"))
+
+
 if __name__ == "__main__":
     unittest.main()

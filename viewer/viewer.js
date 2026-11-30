@@ -16,7 +16,8 @@ const sourceNames = new Map([
   ["welfare-dropin", "Welfare drop-in"],
 ]);
 const runNames = new Map([
-  ["baseline", "Baseline"], ["control", "Control"], ["mixed", "Mixed run"], ["opened", "Opened trace"],
+  ["baseline", "Baseline"], ["control", "Control"], ["mixed", "Mixed run"],
+  ["holiday", "Holiday rota"], ["opened", "Opened trace"],
 ]);
 const outcomes = new Map([
   ["review_candidate_committed", ["Changed", "changed"]],
@@ -28,6 +29,9 @@ const outcomes = new Map([
   ["stop_signal", ["Stopped", "unverified"]],
   ["not_checked", ["Not checked", "unverified"]],
   ["duplicate_source_id", ["Duplicate source ID", "unverified"]],
+  ["scope_mismatch", ["Different opening scope", "unverified"]],
+  ["scope_invalid", ["Opening scope unverified", "unverified"]],
+  ["window_invalid", ["Invalid opening window", "unverified"]],
 ]);
 const filterNames = new Map([
   ["changed", "Changed"],
@@ -105,7 +109,8 @@ function traceRows(trace) {
   }
   return [...sources.values()].map((source) => {
     const [label, tone] = outcomes.get(source.outcome) ?? ["Unknown outcome", "unverified"];
-    return { ...source, name: sourceName(source.id), label, tone };
+    const name = typeof source.event?.source_label === "string" ? source.event.source_label : sourceName(source.id);
+    return { ...source, name, label, tone };
   }).sort((left, right) => left.name.localeCompare(right.name));
 }
 
@@ -166,9 +171,47 @@ function showRun(id) {
   filter.disabled = filter.options.length < 2;
   byId("run-id").textContent = "Run ID " + trace.run_id;
   byId("trace-events").textContent = `${trace.events.length} trace events`;
+  const note = byId("scenario-note");
+  note.textContent = typeof trace.scenario_note === "string" ? trace.scenario_note : "";
+  note.hidden = !note.textContent;
+  byId("opening-column").textContent = rows.some((source) => source.event?.expected_scope)
+    ? "Opening window" : "Opening time";
   byId("audit").hidden = false;
   setNotice("");
+  renderHandoff();
   renderRows();
+}
+
+function renderHandoff() {
+  const items = byId("handoff-items");
+  const actions = rows.filter((source) => typeof source.event?.next_action === "string");
+  actions.sort((left, right) => Number(right.tone === "changed") - Number(left.tone === "changed"));
+  items.replaceChildren();
+  byId("handoff").hidden = actions.length === 0;
+  for (const source of actions) {
+    const item = document.createElement("li");
+    const button = textElement("button", source.name);
+    button.type = "button";
+    button.setAttribute("aria-controls", "inspector");
+    button.addEventListener("click", () => {
+      filter.value = "all";
+      selectedSource = source.id;
+      renderRows();
+      inspector.focus();
+    });
+    item.append(button, textElement("p", source.event.next_action));
+    items.append(item);
+  }
+}
+
+function windowParts(start, end) {
+  const parts = dateParts(start);
+  if (typeof end !== "string") return parts;
+  const endParts = dateParts(end);
+  if (parts[0] === endParts[0] && parts.length === 2 && endParts.length === 2) {
+    return [parts[0], `${parts[1]} – ${endParts[1]}`];
+  }
+  return [parts.join(" "), endParts.join(" ")];
 }
 
 function renderRows() {
@@ -189,7 +232,8 @@ function renderRows() {
     badge.textContent = source.label;
     badge.dataset.tone = source.tone;
     const opening = source.event?.new_active_from ?? source.event?.active_from;
-    row.querySelector(".opening span").textContent = dateParts(opening).join(" ");
+    const closing = source.event?.new_active_until ?? source.event?.active_until;
+    row.querySelector(".opening span").textContent = windowParts(opening, closing).join(" ");
     row.dataset.sourceId = source.id;
     row.addEventListener("click", () => {
       selectedSource = source.id;
@@ -208,12 +252,27 @@ function detailItem(label, value) {
   return item;
 }
 
-function changeItem(label, value, className) {
+function changeItem(label, value, className, end) {
   const item = document.createElement("div");
   const date = textElement("dd", "", className);
-  date.append(...dateParts(value).map((part) => textElement("span", part)));
+  date.append(...windowParts(value, end).map((part) => textElement("span", part)));
   item.append(textElement("dt", label), date);
   return item;
+}
+
+function scopeText(scope) {
+  const {service_id, service_date, commitment} = scope;
+  return `${commitment === "commissioned" ? "Commissioned" : "Voluntary"} · ${service_date} · ${sourceName(service_id)}`;
+}
+
+function publishedReference(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 function renderSelection() {
@@ -232,16 +291,21 @@ function renderSelection() {
   }
   const event = source.event;
   const isCandidate = source.outcome === "review_candidate_committed";
-  const description = isCandidate
-    ? (event.prior_active_from === event.new_active_from ? "Generation changed" : "Opening time changed")
-    : source.label;
+  let description = source.label;
+  if (isCandidate) {
+    description = event.prior_active_from === event.new_active_from ? "Generation changed" : "Opening time changed";
+    if (event.expected_scope) description = "Opening window changed";
+  }
   target.append(textElement("h3", source.name), textElement("p", description));
 
   const facts = document.createElement("dl");
   if (isCandidate) {
     const change = document.createElement("dl");
     change.className = "change";
-    change.append(changeItem("Previous", event.prior_active_from), changeItem("Proposed", event.new_active_from, "proposed"));
+    change.append(
+      changeItem("Previous", event.prior_active_from, "", event.prior_active_until),
+      changeItem("Proposed", event.new_active_from, "proposed", event.new_active_until),
+    );
     target.append(change);
     facts.append(detailItem("Generation change", `${event.prior_generation} → ${event.new_generation}`));
   } else if (event) {
@@ -249,12 +313,39 @@ function renderSelection() {
       ["verdict", "Verdict"], ["detail", "Detail"]]) {
       if (["string", "number"].includes(typeof event[key])) facts.append(detailItem(label, event[key]));
     }
-    if (typeof event.active_from === "string") facts.prepend(detailItem("Opening time", dateParts(event.active_from).join(" ")));
-    if (facts.children.length) facts.style.marginTop = "18px";
+    if (typeof event.active_from === "string") {
+      facts.prepend(detailItem(event.active_until ? "Opening window" : "Opening time",
+                               windowParts(event.active_from, event.active_until).join(" ")));
+    }
+  }
+  for (const [key, label] of [["expected_scope", "Expected scope"], ["observed_scope", "Observed scope"]]) {
+    const scope = event?.[key];
+    if (scope && typeof scope.service_id === "string" && typeof scope.service_date === "string"
+        && ["commissioned", "voluntary"].includes(scope.commitment)) {
+      facts.append(detailItem(label, scopeText(scope)));
+    }
+  }
+  if (event?.observation === "simulated") facts.append(detailItem("Observation", "Simulated for this example"));
+  if (typeof event?.observed_active_from === "string") {
+    facts.append(detailItem("Observed window",
+      windowParts(event.observed_active_from, event.observed_active_until).join(" ")));
   }
   if (facts.children.length) target.append(facts);
 
   if (event) {
+    if (typeof event.next_action === "string") {
+      const action = textElement("div", "", "next-action");
+      action.append(textElement("strong", "Next check"), textElement("p", event.next_action));
+      target.append(action);
+    }
+    const url = publishedReference(event.source_url);
+    if (url) {
+      const link = textElement("a", "Published reference", "evidence-link");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      target.append(link);
+    }
     const disclosure = document.createElement("details");
     disclosure.append(textElement("summary", "Event JSON"), textElement("pre", JSON.stringify(event, null, 2)));
     target.append(disclosure);
@@ -295,7 +386,9 @@ async function loadDemo() {
     const response = await fetch("/demo.json");
     if (!response.ok) throw new Error("Demo unavailable");
     const demo = await response.json();
-    for (const key of ["baseline", "control", "mixed"]) runs.set(key, validateTrace(demo[key]));
+    for (const key of ["baseline", "control", "mixed", "holiday"]) {
+      if (demo[key]) runs.set(key, validateTrace(demo[key]));
+    }
     renderRunButtons();
     showRun(activeRun ?? "mixed");
   } catch {

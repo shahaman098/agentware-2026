@@ -21,6 +21,8 @@ def parse_fixture(path: Path, source_id: str, url: str) -> dict[str, Any]:
     text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError(f"{source_id}: expected a JSON object")
         if data.get("source_id") and data["source_id"] != source_id:
             raise ValueError(f"{source_id}: source_id mismatch in JSON")
         generation = str(data["generation"])

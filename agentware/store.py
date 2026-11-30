@@ -60,7 +60,12 @@ class AuditStore:
         self._conn = sqlite3.connect(str(db_path))
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(_SCHEMA)
-        self._conn.commit()
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            for table in ("snapshots", "review_candidates"):
+                columns = self._conn.execute(f"PRAGMA table_info({table})")
+                if not any(column["name"] == "details_json" for column in columns):
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN details_json TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -69,7 +74,15 @@ class AuditStore:
         row = self._conn.execute(
             "SELECT * FROM snapshots WHERE source_id = ?", (source_id,)
         ).fetchone()
-        return dict(row) if row else None
+        return self._record(row) if row else None
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> dict[str, Any]:
+        record = dict(row)
+        details = record.pop("details_json")
+        if details is not None:
+            record["details"] = json.loads(details)
+        return record
 
     def upsert_snapshot(
         self,
@@ -79,19 +92,24 @@ class AuditStore:
         content_hash: str,
         source_url: str,
         updated_at: str,
+        *,
+        details: dict[str, Any] | None = None,
     ) -> None:
         self._conn.execute(
             """
-            INSERT INTO snapshots (source_id, generation, active_from, content_hash, source_url, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO snapshots (
+              source_id, generation, active_from, content_hash, source_url, updated_at, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_id) DO UPDATE SET
               generation=excluded.generation,
               active_from=excluded.active_from,
               content_hash=excluded.content_hash,
               source_url=excluded.source_url,
-              updated_at=excluded.updated_at
+              updated_at=excluded.updated_at,
+              details_json=excluded.details_json
             """,
-            (source_id, generation, active_from, content_hash, source_url, updated_at),
+            (source_id, generation, active_from, content_hash, source_url, updated_at,
+             json.dumps(details) if details is not None else None),
         )
         self._conn.commit()
 
@@ -107,14 +125,16 @@ class AuditStore:
         effective_date: str,
         reason: str,
         created_at: str,
+        *,
+        details: dict[str, Any] | None = None,
     ) -> bool:
         """Returns True if inserted, False if duplicate (idempotent)."""
         cur = self._conn.execute(
             """
             INSERT OR IGNORE INTO review_candidates (
               fingerprint, source_id, source_url, prior_generation, new_generation,
-              prior_active_from, new_active_from, effective_date, reason, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              prior_active_from, new_active_from, effective_date, reason, created_at, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 fingerprint,
@@ -127,6 +147,7 @@ class AuditStore:
                 effective_date,
                 reason,
                 created_at,
+                json.dumps(details) if details is not None else None,
             ),
         )
         self._conn.commit()
@@ -140,7 +161,7 @@ class AuditStore:
         rows = self._conn.execute(
             "SELECT * FROM review_candidates ORDER BY created_at"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [self._record(row) for row in rows]
 
     def save_trace(
         self,

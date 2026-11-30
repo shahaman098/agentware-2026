@@ -69,7 +69,7 @@ class FixtureSourceReader:
                     raise ValueError(f"{source_id}: invalid payload (simulated)")
                 record = parse_fixture(path, source_id, url)
                 return SourceOutcome(True, record, None, attempts)
-            except (json.JSONDecodeError, ValueError, OSError) as exc:
+            except (ValueError, TypeError, KeyError, OSError) as exc:
                 last_error = str(exc)
                 if attempt < self.max_retries:
                     if self.retry_sleep_s:

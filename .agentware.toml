@@ -1,0 +1,2 @@
+track = "Research & Study"
+pitch = "An unattended, read-only watcher for the student-service pages you rely on: it catches changed opening times and deadlines, queues each verified change for human review exactly once, refuses injected instructions, and stops on a kill switch."

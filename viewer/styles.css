@@ -142,6 +142,20 @@ p, dt { color: var(--muted); line-height: 1.4; }
 .runs button:hover { background: var(--raised); }
 .runs button[aria-pressed="true"] { background: var(--accent-strong); color: var(--on-accent); font-weight: 650; }
 #notice { margin-bottom: 16px; color: var(--warning); }
+.scenario-note { margin-bottom: 16px; color: var(--muted); }
+.handoff { margin: 22px 0; padding: 18px 24px; }
+.handoff h2 { font-size: 20px; }
+.handoff ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr));
+  gap: 12px; padding: 0; margin: 14px 0 0; list-style: none;
+}
+.handoff li { background: var(--raised); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; }
+.handoff button {
+  padding: 0; border: 0; background: transparent; color: var(--accent);
+  text-align: left; font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.handoff p { margin-top: 7px; color: var(--muted); font-size: 15px; line-height: 1.45; }
 
 .coverage, .panel { border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
 .coverage { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(420px, 40%); align-items: center; padding: 16px 0; min-height: 94px; }
@@ -223,6 +237,10 @@ tbody button:hover { background: transparent; }
 .detail-item { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 5px 0; }
 .detail-item dt { font-size: 16px; }
 .detail-item dd { font: 15px/1.5 var(--mono); overflow-wrap: anywhere; min-width: 0; }
+.inspector dl:not(.change) { margin-top: 16px; }
+.next-action { margin-top: 18px; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--raised); }
+.next-action p { margin-top: 5px; font-size: 15px; line-height: 1.4; }
+.evidence-link { display: inline-block; margin-top: 14px; color: var(--accent); text-underline-offset: 3px; }
 details { border-top: 1px solid var(--border); margin-top: 25px; }
 summary { display: block; position: relative; font-size: 18px; padding: 16px 0 9px 32px; }
 summary::-webkit-details-marker { display: none; }

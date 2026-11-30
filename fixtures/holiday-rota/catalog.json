@@ -1,0 +1,48 @@
+{
+  "sources": [
+    {
+      "id": "jade-pharmacy",
+      "label": "Jade Pharmacy",
+      "url": "https://www.cnwl.nhs.uk/news/london-pharmacy-opening-hours-around-christmas-and-new-year",
+      "path": "jade-pharmacy.json",
+      "opening_scope": {
+        "service_id": "jade-pharmacy",
+        "service_date": "2023-12-25",
+        "commitment": "commissioned"
+      }
+    },
+    {
+      "id": "craig-thomson-pharmacy",
+      "label": "Craig Thomson Pharmacy",
+      "url": "https://www.cnwl.nhs.uk/news/london-pharmacy-opening-hours-around-christmas-and-new-year",
+      "path": "craig-thomson-pharmacy.json",
+      "opening_scope": {
+        "service_id": "craig-thomson-pharmacy",
+        "service_date": "2023-12-25",
+        "commitment": "commissioned"
+      }
+    },
+    {
+      "id": "jallas-chemist",
+      "label": "Jallas Chemist",
+      "url": "https://www.cnwl.nhs.uk/news/london-pharmacy-opening-hours-around-christmas-and-new-year",
+      "path": "jallas-chemist.json",
+      "opening_scope": {
+        "service_id": "jallas-chemist",
+        "service_date": "2023-12-25",
+        "commitment": "commissioned"
+      }
+    },
+    {
+      "id": "chana-chemist",
+      "label": "Chana Chemist",
+      "url": "https://www.cnwl.nhs.uk/news/london-pharmacy-opening-hours-around-christmas-and-new-year",
+      "path": "chana-chemist.json",
+      "opening_scope": {
+        "service_id": "chana-chemist",
+        "service_date": "2023-12-25",
+        "commitment": "commissioned"
+      }
+    }
+  ]
+}
