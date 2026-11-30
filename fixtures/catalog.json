@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "description": "Read-only service directory sandbox for Agentware audit runs",
+  "sources": [
+    {"id": "admissions-portal", "path": "admissions-portal.html", "url": "fixture://services/admissions-portal"},
+    {"id": "library-hours", "path": "library-hours.json", "url": "fixture://services/library-hours"},
+    {"id": "exam-timetable", "path": "exam-timetable.html", "url": "fixture://services/exam-timetable"},
+    {"id": "housing-alloc", "path": "housing-alloc.json", "url": "fixture://services/housing-alloc"},
+    {"id": "careers-fair", "path": "careers-fair.html", "url": "fixture://services/careers-fair"},
+    {"id": "visa-guidance", "path": "visa-guidance.json", "url": "fixture://services/visa-guidance"},
+    {"id": "module-selection", "path": "module-selection.html", "url": "fixture://services/module-selection"},
+    {"id": "graduation-dates", "path": "graduation-dates.json", "url": "fixture://services/graduation-dates"},
+    {"id": "it-status", "path": "it-status.html", "url": "fixture://services/it-status"},
+    {"id": "welfare-dropin", "path": "welfare-dropin.json", "url": "fixture://services/welfare-dropin"}
+  ]
+}
