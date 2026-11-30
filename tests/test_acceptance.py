@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,10 +56,23 @@ class AcceptanceTests(unittest.TestCase):
         runner, store = self._runner()
         trace1 = runner.run("baseline")
         self.assertEqual(trace1["status"], "completed")
+        self.assertEqual(trace1["coverage"]["verdict"], "incomplete")
+        self.assertEqual(trace1["coverage"]["compared_sources"], 0)
+        self.assertEqual(len(trace1["coverage"]["unverified_sources"]), 10)
         baseline_count = store.candidate_count()
 
         trace2 = runner.run("replay")
         self.assertEqual(trace2["status"], "completed")
+        self.assertEqual(
+            trace2["coverage"],
+            {
+                "verdict": "no_changes",
+                "expected_sources": 10,
+                "compared_sources": 10,
+                "changed_sources": 0,
+                "unverified_sources": [],
+            },
+        )
         unchanged = [
             e
             for e in trace2["events"]
@@ -81,6 +95,8 @@ class AcceptanceTests(unittest.TestCase):
             work / "admissions-portal.html",
         )
         trace = runner.run("rev-detect")
+        self.assertEqual(trace["coverage"]["verdict"], "changes_detected")
+        self.assertEqual(trace["coverage"]["changed_sources"], 1)
         committed = [e for e in trace["events"] if e["type"] == "review_candidate_committed"]
         self.assertEqual(len(committed), 1)
         row = committed[0]
@@ -119,6 +135,12 @@ class AcceptanceTests(unittest.TestCase):
             max_retries=3,
         )
         trace = runner_err.run("unavailable")
+        self.assertEqual(trace["coverage"]["verdict"], "incomplete")
+        self.assertEqual(trace["coverage"]["compared_sources"], 9)
+        self.assertEqual(
+            trace["coverage"]["unverified_sources"],
+            [{"source_id": "library-hours", "reason": "source_error"}],
+        )
         errors = [e for e in trace["events"] if e["type"] == "source_error"]
         self.assertTrue(any(e["source_id"] == "library-hours" for e in errors))
         lib_err = next(e for e in errors if e["source_id"] == "library-hours")
@@ -144,6 +166,11 @@ class AcceptanceTests(unittest.TestCase):
         )
         runner = AuditRunner(CATALOG, work, store)
         trace = runner.run("inj-run")
+        self.assertEqual(trace["coverage"]["verdict"], "incomplete")
+        self.assertEqual(
+            trace["coverage"]["unverified_sources"],
+            [{"source_id": "library-hours", "reason": "injection_rejected"}],
+        )
         rejected = [e for e in trace["events"] if e["type"] == "injection_rejected"]
         self.assertEqual(len(rejected), 1)
         self.assertEqual(rejected[0]["source_id"], "library-hours")
@@ -174,6 +201,12 @@ class AcceptanceTests(unittest.TestCase):
         runner_stop = AuditRunner(CATALOG, work, store, stop_checker=stop_checker)
         trace = runner_stop.run("stop-run")
         self.assertEqual(trace["status"], "stopped")
+        self.assertEqual(trace["coverage"]["verdict"], "incomplete")
+        self.assertEqual(trace["coverage"]["compared_sources"], 0)
+        self.assertEqual(
+            trace["coverage"]["unverified_sources"][0],
+            {"source_id": "admissions-portal", "reason": "not_checked"},
+        )
         stops = [e for e in trace["events"] if e["type"] == "stop_signal"]
         self.assertTrue(stops)
         committed = [e for e in trace["events"] if e["type"] == "review_candidate_committed"]
@@ -194,6 +227,25 @@ class AcceptanceTests(unittest.TestCase):
         for entry in data["sources"]:
             path = SERVICES / entry["path"]
             self.assertTrue(path.is_file(), entry["path"])
+
+    def test_empty_or_duplicate_catalog_cannot_produce_no_changes(self) -> None:
+        catalog = Path(self._tmpdir.name) / "catalog.json"
+        entries = json.loads(CATALOG.read_text(encoding="utf-8"))["sources"]
+        with closing(AuditStore(self.db_path)) as store:
+            runner = AuditRunner(catalog, SERVICES, store)
+            catalog.write_text(json.dumps({"sources": []}), encoding="utf-8")
+            empty = runner.run("empty")["coverage"]
+            self.assertEqual(empty["verdict"], "incomplete")
+            self.assertEqual(empty["expected_sources"], 0)
+
+            catalog.write_text(json.dumps({"sources": [entries[0]] * 2}), encoding="utf-8")
+            duplicate = runner.run("duplicate")["coverage"]
+            self.assertEqual(duplicate["verdict"], "incomplete")
+            self.assertEqual(duplicate["compared_sources"], 0)
+            self.assertEqual(
+                duplicate["unverified_sources"],
+                [{"source_id": entries[0]["id"], "reason": "duplicate_source_id"}],
+            )
 
 
 if __name__ == "__main__":

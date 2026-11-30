@@ -53,7 +53,13 @@ def main() -> int:
         args.trace_out.parent.mkdir(parents=True, exist_ok=True)
         args.trace_out.write_text(json.dumps(trace, indent=2), encoding="utf-8")
 
-    print(json.dumps({"run_id": trace["run_id"], "status": trace["status"], "events": len(trace["events"])}, indent=2))
+    summary = {
+        "run_id": trace["run_id"],
+        "status": trace["status"],
+        "coverage": trace["coverage"],
+        "events": len(trace["events"]),
+    }
+    print(json.dumps(summary, indent=2))
     return 0 if trace["status"] in {"completed", "stopped"} else 1
 
 

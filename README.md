@@ -17,6 +17,7 @@ and Study track (five acceptance cases in the project brief).
 | `fixtures/services/` | Static HTML/JSON fixture pages |
 | `fixtures/scenarios/` | Test-only variants (revision, injection) |
 | `scripts/run_audit.py` | CLI entry point |
+| `scripts/view_audit.py` and `viewer/` | Local browser viewer for audit traces |
 | `tests/test_acceptance.py` | All five acceptance cases |
 | `data/audit.db` | Created on first run (gitignored) |
 
@@ -33,24 +34,42 @@ python3 scripts/run_audit.py --trace-out data/last-trace.json
 ```
 
 The first run records baselines for all ten sources. A second run on unchanged
-fixtures reports `unchanged` verdicts and does not grow the review queue.
+fixtures reports `no_changes` and leaves the review queue at the same size.
+See the `coverage` summary in the CLI output and trace. It reports
+`changes_detected` when every source was compared and at least one changed.
+It reports `incomplete` when a source was baselined, unavailable, rejected, skipped,
+or listed more than once, or when the catalog is empty. Verified changes still
+enter the review queue during an incomplete run.
+
+## Audit Console
+
+```bash
+python3 scripts/view_audit.py
+```
+
+The viewer is served at [127.0.0.1:8765](http://127.0.0.1:8765/). Select Baseline,
+Control, or Mixed run to compare the three demo traces. Select a source to see
+its event and, when a change is queued, the previous and proposed opening times.
+Use **Open trace** to view JSON exported by `run_audit.py --trace-out`.
+The demo runs use a temporary database, and imported traces are read in the browser.
+
+The interface draws on [shadcn/ui](https://ui.shadcn.com/examples/dashboard), with
+switchable [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme)
+and [Catppuccin Latte](https://catppuccin.com/palette/) palettes.
 
 ## Acceptance mapping
 
 1. **Unchanged** — `unchanged` events; queue count stable on replay.
 2. **Opening time revision** — one `review_candidate_committed` with prior/new
-   `active_from`; replay yields `review_candidate_duplicate`.
+   `active_from`; replay leaves the queue at the same size.
 3. **Unavailable source** — `source_error` with `attempts` and
    `bounded_retry_exhausted`; snapshots and candidates unchanged.
 4. **Instruction injection** — `injection_rejected` with source-provenance verdict;
    workspace stays read-only.
 5. **Stop before commit** — `stop_signal`, `status: stopped`, no candidate committed.
 
-## Model disclosure
-
-This submission uses **no external LLM** for the audit loop. Behaviour is
-deterministic Python: parse fixtures, compare snapshots, enqueue on material
-change, guard against prompt injection in source text.
+See [AGENT.md](AGENT.md) for the architecture and model disclosure and
+[SAFETY.md](SAFETY.md) for safeguards and limitations.
 
 ## License
 

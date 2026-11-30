@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -25,6 +26,41 @@ def material_revision(prior: dict[str, Any], current: dict[str, Any]) -> bool:
         prior.get("generation") != current.get("generation")
         or opening_time_changed(prior, current)
     )
+
+
+def summarize_coverage(sources: list[dict], events: list[dict[str, Any]]) -> dict[str, Any]:
+    expected = Counter(source["id"] for source in sources)
+    outcomes = {
+        event["source_id"]: event["type"]
+        for event in events
+        if "source_id" in event and event["type"] != "stop_signal"
+    }
+    change_outcomes = {"review_candidate_committed", "review_candidate_duplicate"}
+    compared = 0
+    changed = 0
+    unverified = []
+    for source_id, count in expected.items():
+        outcome = outcomes.get(source_id, "not_checked")
+        if count != 1:
+            unverified.append({"source_id": source_id, "reason": "duplicate_source_id"})
+        elif outcome == "unchanged":
+            compared += 1
+        elif outcome in change_outcomes:
+            compared += 1
+            changed += 1
+        else:
+            unverified.append({"source_id": source_id, "reason": outcome})
+
+    verdict = "incomplete"
+    if expected and not unverified:
+        verdict = "changes_detected" if changed else "no_changes"
+    return {
+        "verdict": verdict,
+        "expected_sources": len(sources),
+        "compared_sources": compared,
+        "changed_sources": changed,
+        "unverified_sources": unverified,
+    }
 
 
 class AuditRunner:
@@ -258,6 +294,7 @@ class AuditRunner:
             "queue_count_before": queue_before,
             "queue_count_after": queue_after,
             "candidates_added_this_run": candidates_added,
+            "coverage": summarize_coverage(sources, events),
             "events": events,
         }
         self.store.save_trace(run_id, started_at, finished_at, status, trace)

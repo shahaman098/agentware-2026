@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en" data-theme="tokyo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentware Audit Console</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/viewer.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <strong>Agentware</strong>
+        <span class="product">Audit Console</span>
+      </div>
+      <div class="tools">
+        <label class="select-wrap">
+          <span class="sr-only">Theme</span>
+          <select id="theme">
+            <option value="tokyo">Tokyo Night</option>
+            <option value="latte">Catppuccin Latte</option>
+          </select>
+        </label>
+        <button type="button" class="open-button" id="open-trace">
+          <span class="upload-icon" aria-hidden="true">↑</span> Open trace
+        </button>
+        <input type="file" id="trace-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+  <main class="frame">
+    <div class="page-heading">
+      <div>
+        <h1>Service directory audit</h1>
+        <p>Compare published opening times and review changes.</p>
+      </div>
+      <div class="runs" id="runs" role="group" aria-label="Audit run" hidden></div>
+    </div>
+    <p id="notice" role="alert" hidden></p>
+    <div id="audit" hidden>
+      <section class="coverage" aria-labelledby="coverage-title">
+        <div class="coverage-message">
+          <span class="coverage-icon" id="coverage-icon" aria-hidden="true"></span>
+          <div>
+            <h2 id="coverage-title"></h2>
+            <p id="coverage-description"></p>
+          </div>
+        </div>
+        <dl class="metrics">
+          <div><dt>Compared</dt><dd id="compared"></dd></div>
+          <div><dt>Changed</dt><dd id="changed"></dd></div>
+          <div><dt>In review</dt><dd id="queue-count"></dd></div>
+        </dl>
+      </section>
+      <div class="workspace">
+        <section class="panel sources" aria-labelledby="sources-title">
+          <div class="panel-heading">
+            <div>
+              <h2 id="sources-title">Source activity</h2>
+              <p id="source-count" aria-live="polite"></p>
+            </div>
+            <label class="select-wrap">
+              <span class="sr-only">Filter by outcome</span>
+              <select id="filter"></select>
+            </label>
+          </div>
+          <table aria-label="Source activity">
+            <thead>
+              <tr><th scope="col">Source</th><th scope="col">Outcome</th><th scope="col">Opening time</th></tr>
+            </thead>
+            <tbody id="source-rows"></tbody>
+          </table>
+          <p class="empty" id="empty-sources" hidden>No source activity to show.</p>
+        </section>
+        <section class="panel inspector" id="inspector" aria-labelledby="inspector-title" tabindex="-1">
+          <h2 id="inspector-title"></h2>
+          <div id="inspector-content"></div>
+        </section>
+      </div>
+      <footer class="trace-footer">
+        <span id="run-id"></span>
+        <span id="trace-events"></span>
+      </footer>
+    </div>
+  </main>
+  <template id="source-row">
+    <tr>
+      <th scope="row"><button type="button" aria-controls="inspector"></button></th>
+      <td><span class="badge"></span></td>
+      <td class="opening"><span></span><i class="chevron" aria-hidden="true"></i></td>
+    </tr>
+  </template>
+</body>
+</html>

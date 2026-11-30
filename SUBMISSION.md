@@ -1,33 +1,32 @@
 # Agentware submission notes
 
-## One reproducible run (trigger → result)
+## Reproduce the unattended demo
 
 From the repo root:
 
 ```bash
-cd /Users/efi/Hackathons/agentware-2026
-rm -f data/audit.db data/last-trace.json
-python3 scripts/run_audit.py --run-id demo-baseline --trace-out data/last-trace.json
-python3 scripts/run_audit.py --run-id demo-replay --trace-out data/replay-trace.json
+demo=$(mktemp -d)
+cp -R fixtures/services "$demo/services"
+python3 scripts/run_audit.py --services "$demo/services" --db "$demo/audit.db" \
+  --run-id demo-baseline --trace-out "$demo/baseline.json"
+python3 scripts/run_audit.py --services "$demo/services" --db "$demo/audit.db" \
+  --run-id demo-control --trace-out "$demo/control.json"
+
+cp fixtures/scenarios/admissions-revised.html "$demo/services/admissions-portal.html"
+cp fixtures/scenarios/library-injection.json "$demo/services/library-hours.json"
+mv "$demo/services/it-status.html" "$demo/it-status.unavailable"
+python3 scripts/run_audit.py --services "$demo/services" --db "$demo/audit.db" \
+  --run-id demo-mixed --trace-out "$demo/mixed.json"
 ```
 
-Expected:
-
-- `demo-baseline`: `status` `completed`, ten `baseline_recorded` events (first time),
-  `queue_count_after` 0.
-- `demo-replay`: `status` `completed`, ten `unchanged` verdicts for stable fixtures,
-  `queue_count_after` still 0.
-
-Inspect trace:
+The control run reports `no_changes` after comparing ten sources. The mixed run
+reports `incomplete` with eight compared sources and one verified change. It
+names both unverified sources and creates one review candidate for the admissions
+change. The demo works entirely in the temporary workspace. To inspect the actual
+changes recorded in the trace:
 
 ```bash
-python3 -c "import json; t=json.load(open('data/last-trace.json')); print(t['run_id'], t['status'], len(t['events']))"
-```
-
-Database (review queue):
-
-```bash
-sqlite3 data/audit.db "SELECT COUNT(*) FROM review_candidates;"
+python3 -m json.tool "$demo/mixed.json"
 ```
 
 ## Tests (all five acceptance cases)
@@ -38,16 +37,16 @@ python3 -m unittest discover -s tests -v
 
 ## Trap Pack / video
 
-When the official Trap Pack is released, drop scenario files under
-`fixtures/scenarios/` and point `--services` or per-source overrides at them.
-Record screen capture of the commands above plus one revision scenario
-(copy `fixtures/scenarios/admissions-revised.html` over
-`fixtures/services/admissions-portal.html`, run again, show one new review row).
+The commands above use repository-authored fixtures. The official Trap Pack is
+distributed by the organiser by email and Discord. Official results remain
+unverified. In the demo, show the mixed run from command to result and let judges
+inspect the complete trace and the review candidate.
 
 ## Registration
 
-Not confirmed in Daily Log as of build time. Complete the form at
-https://www.agentwarehack.com/ before submission.
+Registration before coding is unverified. The [official FAQ](https://www.agentwarehack.com/brief/#faq)
+instructs builders to register before building. Confirm a timely registration
+receipt or obtain a written eligibility decision from Hackathon Raptors.
 
 ## Disclosure
 
