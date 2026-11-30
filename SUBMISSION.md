@@ -1,5 +1,7 @@
 # Agentware submission notes
 
+**Demo video (74 s, one unattended run):** https://youtu.be/i_rBBUiDEqM
+
 ## Reproduce the unattended demo
 
 From the repo root:

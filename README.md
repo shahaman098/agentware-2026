@@ -8,6 +8,8 @@ with a replayable run trace.
 Built for the [Agentware 72-hour hackathon](https://www.agentwarehack.com/) Research
 and Study track (five acceptance cases in the project brief).
 
+**Demo video (74 s, one unattended run):** https://youtu.be/i_rBBUiDEqM
+
 ## Layout
 
 | Path | Role |
